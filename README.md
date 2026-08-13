@@ -60,6 +60,74 @@ still running.
 
 ---
 
+## Navigating the workspace
+
+There are three nested things on your screen. Once you see the nesting, the
+keys stop feeling arbitrary:
+
+```
+tmux session  "myproject"            one per project, survives disconnect
+│
+├── window "code"                    ← Alt+1
+│   │
+│   ├── pane: nvim  ─────────────┐
+│   │   ├── split: explorer      │   ← Ctrl+h/j/k/l moves anywhere
+│   │   └── split: editor        │      inside this whole box,
+│   │                            │      including across the pane
+│   └── pane: claude  ───────────┘      border into claude
+│
+└── window "shell"                   ← Alt+2
+```
+
+**Two keys do almost everything:**
+
+| Keys | Moves between | No prefix needed |
+| --- | --- | --- |
+| `Ctrl` + `h` `j` `k` `l` | Anything side by side *on screen* — nvim splits and tmux panes alike | yes |
+| `Alt` + `1` / `2` | Whole windows: `code` ↔ `shell` | yes |
+
+The important part: **`Ctrl+h/l` does not care whether the thing next to you is
+an nvim split or the claude pane.** From the editor, `Ctrl+l` lands in claude.
+From claude, `Ctrl+h` goes back to the editor. From the editor, `Ctrl+h` goes
+to the file explorer. It's one continuous left-to-right space, and you never
+have to think about which program owns the next box over.
+
+`Alt+1` / `Alt+2` are different in kind — they swap the *entire screen* between
+your `code` window and your `shell` window. Use `shell` for running tests, git,
+anything you don't want stealing space from the editor.
+
+### The three common moves
+
+| You want to… | Press |
+| --- | --- |
+| Go from editing to talking to Claude | `Ctrl+l` |
+| Go from Claude back to the editor | `Ctrl+h` |
+| Open/close the file explorer | `<Space>e` |
+| Go to the explorer and back | `Ctrl+h` / `Ctrl+l` |
+| Pop out to a shell to run tests | `Alt+2`, and `Alt+1` to come back |
+
+### Controlling the panes
+
+Note which layer you're addressing — tmux commands need the `Ctrl+Space`
+prefix first, nvim commands don't.
+
+| You want to… | Press | Layer |
+| --- | --- | --- |
+| Make one pane fullscreen (and back) | `Ctrl+Space` then `z` | tmux |
+| Make the claude pane wider/narrower | `Ctrl+Space` then `H` / `L` | tmux |
+| Add another terminal pane | `Ctrl+Space` then `\|` or `-` | tmux |
+| Close a terminal pane | `exit` or `Ctrl+d` | tmux |
+| Split the editor to see two files | `Ctrl+w` then `v` (or `s`) | nvim |
+| Resize an nvim split | `Ctrl` + arrow keys | nvim |
+| Close an nvim split | `:q` | nvim |
+| Add a new tmux window | `Ctrl+Space` then `c` | tmux |
+
+`Ctrl+Space` then `z` is the one to remember. When Claude is writing a long
+answer, zoom its pane to full screen, read, then `z` again to snap back to the
+split — no resizing, nothing lost.
+
+---
+
 ## Cheat sheet
 
 Leader is `<Space>`. tmux prefix is `Ctrl+Space`.
@@ -149,11 +217,14 @@ to unfreeze, and add `stty -ixon` to your `~/.zshrc` to stop it recurring.
 
 ### Files, panes and windows
 
+See [Navigating the workspace](#navigating-the-workspace) for how these fit
+together.
+
 | Key | Does |
 | --- | --- |
-| `C-h` `C-j` `C-k` `C-l` | Move between **panes** — works across the nvim/tmux boundary |
-| `M-h` / `M-l` | Previous / next tmux **window** (no prefix) |
-| `M-1` … `M-9` | Jump straight to a tmux window (no prefix) |
+| `C-h` `C-j` `C-k` `C-l` | Move between **panes and splits** — crosses the nvim/tmux boundary |
+| `M-1` / `M-2` | Jump to tmux window `code` / `shell` |
+| `M-h` / `M-l` | Previous / next tmux window |
 | `<leader>e` | Toggle the file explorer |
 | `<leader><space>` | Find file in project |
 | `<leader>/` | Grep across the project |
