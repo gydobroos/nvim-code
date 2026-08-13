@@ -6,10 +6,10 @@ identically on every machine by one script.
 ```
 ┌───────────────────────────┬────────────────────┐
 │  nvim                     │  claude            │
-│  ├─ explorer  <leader>e   │                    │
+│  ├─ explorer (Space e)    │                    │
 │  └─ editor                │                    │
 └───────────────────────────┴────────────────────┘
-     tmux window "code" — C-h / C-l crosses the border
+   tmux window "code" — Ctrl+h / Ctrl+l crosses the border
 ```
 
 ---
@@ -130,10 +130,31 @@ split — no resizing, nothing lost.
 
 ## Cheat sheet
 
-Leader is `<Space>`. tmux prefix is `Ctrl+Space`.
+**Lost?** Press `Space` in normal mode and wait — which-key pops up a menu of
+every shortcut. `:q!` gets you out of a file without saving.
 
-**Lost?** Press `<Space>` in normal mode and wait — which-key pops up a menu of
-every leader shortcut. `:q!` gets you out of a file without saving.
+### How to read the keys
+
+| Written | Means |
+| --- | --- |
+| `Ctrl+h` | Hold Ctrl and press h — **at the same time** |
+| `Space` `e` | Tap Space, let go, then press e — **one after the other** |
+| `Ctrl+Space` `z` | Tap the tmux prefix, let go, then press z |
+| `H` | Shift+h — a capital letter always means Shift |
+| `dw` | Just press d, then w |
+
+Two boxes side by side always mean a sequence. One box means a chord.
+
+Vim's own docs (and the which-key popup) use a terser shorthand you'll run
+into everywhere else:
+
+| Shorthand | Is |
+| --- | --- |
+| `<C-h>` | Ctrl+h |
+| `<M-l>` or `<A-l>` | Alt+l — "M" is for Meta, the old name for the Alt key |
+| `<S-Tab>` | Shift+Tab |
+| `<CR>` | Enter — "carriage return" |
+| `<leader>` | Space, in this config |
 
 ### Modes — the thing to understand first
 
@@ -145,7 +166,7 @@ mode shows in the bottom-left of the status line.
 | --- | --- | --- | --- |
 | Normal | `Esc` | — | Commands: `d` deletes, `y` copies |
 | Insert | `i` `a` `o` … | `Esc` | Type text normally |
-| Visual | `v` `V` `C-v` | `Esc` | Select, then act on the selection |
+| Visual | `v` `V` `Ctrl+v` | `Esc` | Select, then act on the selection |
 | Command | `:` | `Esc` or `Enter` | `:w`, `:q`, `:%s/…` |
 
 ### Getting into insert mode
@@ -166,7 +187,7 @@ mode shows in the bottom-left of the status line.
 | `0` / `^` / `$` | Start of line / first non-blank / end of line |
 | `gg` / `G` | Top / bottom of file |
 | `42G` | Jump to line 42 |
-| `C-d` / `C-u` | Half page down / up |
+| `Ctrl+d` / `Ctrl+u` | Half page down / up |
 | `{` / `}` | Previous / next blank line — moves by paragraph |
 | `%` | Jump to the matching bracket |
 | `f<char>` / `;` | Jump to next `<char>` on the line / repeat |
@@ -185,7 +206,7 @@ multiply — `3dw` deletes three words. This composes, which is the whole point.
 | `ciw` / `diw` | Change / delete inner word |
 | `ci"` / `ci(` | Change inside quotes / parens — works for `[ { < ' ` too |
 | `p` / `P` | Paste after / before the cursor |
-| `u` / `C-r` | Undo / redo |
+| `u` / `Ctrl+r` | Undo / redo |
 | `.` | Repeat the last change — the highest-value key in Vim |
 | `>>` / `<<` | Indent / dedent line |
 | `gcc` / `gc` | Comment line / selection |
@@ -199,20 +220,20 @@ multiply — `3dw` deletes three words. This composes, which is the whole point.
 | `?text` | Search backward |
 | `:%s/old/new/g` | Replace everywhere in the file |
 | `:%s/old/new/gc` | Same, but confirm each one |
-| `<leader>sr` | Project-wide search and replace (grug-far) |
+| `Space` `sr` | Project-wide search and replace (grug-far) |
 | `:noh` | Clear the search highlight |
 
 ### Saving and quitting
 
 | Key | Does |
 | --- | --- |
-| `C-s` | Save — works from insert mode too |
+| `Ctrl+s` | Save — works from insert mode too |
 | `:w` / `:q` | Write / quit |
 | `:wq` or `:x` | Save and quit |
 | `:q!` | Quit, discarding changes |
-| `<leader>qq` | Quit everything |
+| `Space` `qq` | Quit everything |
 
-If `C-s` ever freezes the terminal, that's XON/XOFF flow control — press `C-q`
+If `Ctrl+s` ever freezes the terminal, that's XON/XOFF flow control — press `Ctrl+q`
 to unfreeze, and add `stty -ixon` to your `~/.zshrc` to stop it recurring.
 
 ### Files, panes and windows
@@ -222,15 +243,15 @@ together.
 
 | Key | Does |
 | --- | --- |
-| `C-h` `C-j` `C-k` `C-l` | Move between **panes and splits** — crosses the nvim/tmux boundary |
-| `M-1` / `M-2` | Jump to tmux window `code` / `shell` |
-| `M-h` / `M-l` | Previous / next tmux window |
-| `<leader>e` | Toggle the file explorer |
-| `<leader><space>` | Find file in project |
-| `<leader>/` | Grep across the project |
-| `<leader>,` | Switch buffer |
-| `<leader>bd` | Close current buffer |
-| `C-w s` / `C-w v` | Split the nvim window horizontally / vertically |
+| `Ctrl+h` `Ctrl+j` `Ctrl+k` `Ctrl+l` | Move between **panes and splits** — crosses the nvim/tmux boundary |
+| `Alt+1` / `Alt+2` | Jump to tmux window `code` / `shell` |
+| `Alt+h` / `Alt+l` | Previous / next tmux window |
+| `Space` `e` | Toggle the file explorer |
+| `Space` `Space` | Find file in project |
+| `Space` `/` | Grep across the project |
+| `Space` `,` | Switch buffer |
+| `Space` `bd` | Close current buffer |
+| `Ctrl+w` `s` / `Ctrl+w` `v` | Split the nvim window horizontally / vertically |
 
 ### Code / LSP
 
@@ -239,20 +260,20 @@ together.
 | `gd` | Go to definition |
 | `gr` | Find references |
 | `K` | Hover docs |
-| `<leader>ca` | Code action |
-| `<leader>cr` | Rename symbol |
-| `<leader>cf` | Format |
+| `Space` `ca` | Code action |
+| `Space` `cr` | Rename symbol |
+| `Space` `cf` | Format |
 | `]d` / `[d` | Next / previous diagnostic |
-| `<leader>xx` | Diagnostics list |
+| `Space` `xx` | Diagnostics list |
 
 ### Git / admin
 
 | Key | Does |
 | --- | --- |
-| `<leader>gg` | lazygit |
-| `<leader>l` | Plugin manager (Lazy) |
-| `<leader>cm` | LSP installer (Mason) |
-| `<leader>qq` | Quit everything |
+| `Space` `gg` | lazygit |
+| `Space` `l` | Plugin manager (Lazy) |
+| `Space` `cm` | LSP installer (Mason) |
+| `Space` `qq` | Quit everything |
 
 ### tmux (after `Ctrl+Space`)
 
@@ -307,7 +328,7 @@ installs the exact commits in `lazy-lock.json`.
 ## Updating
 
 ```bash
-# in nvim: <leader>l then U to update plugins, then commit the new lockfile
+# in nvim: press Space then l, then U to update plugins, then commit the new lockfile
 git add nvim/lazy-lock.json && git commit -m "chore: update plugins"
 
 # to move to a newer neovim, edit NVIM_VERSION in install.sh, then
