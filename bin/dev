@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# dev — open (or re-attach to) a tmux workspace for a project.
+#
+#   dev              open a workspace for the current directory
+#   dev ~/code/api   open a workspace for that directory
+#   dev -h           help
+#
+# Layout, one tmux window called "code":
+#
+#   ┌───────────────────────────┬────────────────────┐
+#   │  nvim                     │  claude            │
+#   │  ├─ explorer (<leader>e)  │                    │
+#   │  └─ editor                │                    │
+#   └───────────────────────────┴────────────────────┘
+#
+# C-h / C-l cross the border between them without a prefix key.
+#
+# The session is named after the directory, so running `dev` again in the same
+# project re-attaches to the session you already had — including whatever
+# claude was in the middle of. On a server you can disconnect your SSH session
+# entirely and everything keeps running.
+
+set -euo pipefail
+
+# Percentage of the window width given to the editor pane.
+EDITOR_WIDTH="${DEV_EDITOR_WIDTH:-62}"
+
+usage() {
+  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0
+}
+
+[[ "${1:-}" == "-h" || "${1:-}" == "--help" ]] && usage
+
+target="${1:-$PWD}"
+if [[ ! -d "$target" ]]; then
+  echo "dev: not a directory: $target" >&2
+  exit 1
+fi
+target="$(cd "$target" && pwd)"
+
+if ! command -v tmux >/dev/null 2>&1; then
+  echo "dev: tmux is not installed — run the dotfiles install.sh first" >&2
+  exit 1
+fi
+
+# tmux treats "." and ":" specially in session names.
+session="$(basename "$target" | tr '.:' '__')"
+
+# The agent pane runs claude if it's installed, and falls back to a shell if it
+# isn't. Either way we `exec $SHELL` afterwards so that quitting claude leaves
+# you with a usable pane instead of collapsing the layout.
+if command -v claude >/dev/null 2>&1; then
+  agent_cmd="claude; exec ${SHELL:-/bin/bash}"
+else
+  agent_cmd="echo 'claude not found on PATH'; exec ${SHELL:-/bin/bash}"
+fi
+
+agent_width="$((100 - EDITOR_WIDTH))"
+
+if ! tmux has-session -t="$session" 2>/dev/null; then
+  # Window 1: editor + agent, side by side.
+  tmux new-session -d -s "$session" -n code -c "$target" "nvim; exec ${SHELL:-/bin/bash}"
+
+  # Percentage sizing moved from `-p N` to `-l N%` in modern tmux; `-p` still
+  # works but is deprecated. Try the current spelling, fall back to the old one
+  # so this also works on the older tmux you'll meet on long-lived servers.
+  tmux split-window -h -t "$session:code" -c "$target" -l "${agent_width}%" "$agent_cmd" 2>/dev/null \
+    || tmux split-window -h -t "$session:code" -c "$target" -p "$agent_width" "$agent_cmd"
+
+  # Window 2: a plain shell for git, tests, whatever.
+  tmux new-window -t "$session" -n shell -c "$target"
+
+  # Start focused on the editor.
+  tmux select-window -t "$session:code"
+  tmux select-pane -t "$session:code.1"
+fi
+
+# `dev` from outside tmux attaches; from inside an existing tmux it switches,
+# because tmux refuses to nest sessions.
+if [[ -n "${TMUX:-}" ]]; then
+  tmux switch-client -t "$session"
+else
+  tmux attach-session -t "$session"
+fi
