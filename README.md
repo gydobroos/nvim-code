@@ -270,6 +270,7 @@ together.
 
 | Key | Does |
 | --- | --- |
+| `Space` `uC` | Browse colourschemes with live preview |
 | `Space` `gg` | lazygit |
 | `Space` `l` | Plugin manager (Lazy) |
 | `Space` `cm` | LSP installer (Mason) |
