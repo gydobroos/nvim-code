@@ -60,24 +60,108 @@ still running.
 
 ---
 
-## Keys
+## Cheat sheet
 
 Leader is `<Space>`. tmux prefix is `Ctrl+Space`.
 
-### Moving around
+**Lost?** Press `<Space>` in normal mode and wait — which-key pops up a menu of
+every leader shortcut. `:q!` gets you out of a file without saving.
+
+### Modes — the thing to understand first
+
+Vim is *modal*: the same key does different things depending on the mode. You
+start in **Normal** mode, where letters are commands, not text. The current
+mode shows in the bottom-left of the status line.
+
+| Mode | Enter with | Leave with | What keys do |
+| --- | --- | --- | --- |
+| Normal | `Esc` | — | Commands: `d` deletes, `y` copies |
+| Insert | `i` `a` `o` … | `Esc` | Type text normally |
+| Visual | `v` `V` `C-v` | `Esc` | Select, then act on the selection |
+| Command | `:` | `Esc` or `Enter` | `:w`, `:q`, `:%s/…` |
+
+### Getting into insert mode
+
+| Key | Starts typing… |
+| --- | --- |
+| `i` / `a` | before / after the cursor |
+| `I` / `A` | at start / end of the line |
+| `o` / `O` | on a new line below / above |
+| `ciw` | replacing the word under the cursor |
+
+### Moving inside a file
+
+| Key | Does |
+| --- | --- |
+| `h` `j` `k` `l` | Left, down, up, right |
+| `w` / `b` | Forward / back one word |
+| `0` / `^` / `$` | Start of line / first non-blank / end of line |
+| `gg` / `G` | Top / bottom of file |
+| `42G` | Jump to line 42 |
+| `C-d` / `C-u` | Half page down / up |
+| `{` / `}` | Previous / next blank line — moves by paragraph |
+| `%` | Jump to the matching bracket |
+| `f<char>` / `;` | Jump to next `<char>` on the line / repeat |
+| `*` | Jump to the next occurrence of the word under the cursor |
+
+### Editing
+
+The grammar is **operator + motion**: `d` (delete) + `w` (word) = `dw`. Numbers
+multiply — `3dw` deletes three words. This composes, which is the whole point.
+
+| Key | Does |
+| --- | --- |
+| `x` | Delete character |
+| `dd` / `yy` | Delete / copy (yank) the whole line |
+| `dw` / `d$` | Delete to end of word / end of line |
+| `ciw` / `diw` | Change / delete inner word |
+| `ci"` / `ci(` | Change inside quotes / parens — works for `[ { < ' ` too |
+| `p` / `P` | Paste after / before the cursor |
+| `u` / `C-r` | Undo / redo |
+| `.` | Repeat the last change — the highest-value key in Vim |
+| `>>` / `<<` | Indent / dedent line |
+| `gcc` / `gc` | Comment line / selection |
+| `J` | Join this line with the next |
+
+### Search and replace
+
+| Key | Does |
+| --- | --- |
+| `/text` then `Enter` | Search forward — `n` next, `N` previous |
+| `?text` | Search backward |
+| `:%s/old/new/g` | Replace everywhere in the file |
+| `:%s/old/new/gc` | Same, but confirm each one |
+| `<leader>sr` | Project-wide search and replace (grug-far) |
+| `:noh` | Clear the search highlight |
+
+### Saving and quitting
+
+| Key | Does |
+| --- | --- |
+| `C-s` | Save — works from insert mode too |
+| `:w` / `:q` | Write / quit |
+| `:wq` or `:x` | Save and quit |
+| `:q!` | Quit, discarding changes |
+| `<leader>qq` | Quit everything |
+
+If `C-s` ever freezes the terminal, that's XON/XOFF flow control — press `C-q`
+to unfreeze, and add `stty -ixon` to your `~/.zshrc` to stop it recurring.
+
+### Files, panes and windows
 
 | Key | Does |
 | --- | --- |
 | `C-h` `C-j` `C-k` `C-l` | Move between **panes** — works across the nvim/tmux boundary |
-| `M-h` / `M-l` | Previous / next **window** (no prefix) |
-| `M-1` … `M-9` | Jump straight to a window (no prefix) |
+| `M-h` / `M-l` | Previous / next tmux **window** (no prefix) |
+| `M-1` … `M-9` | Jump straight to a tmux window (no prefix) |
 | `<leader>e` | Toggle the file explorer |
 | `<leader><space>` | Find file in project |
 | `<leader>/` | Grep across the project |
 | `<leader>,` | Switch buffer |
 | `<leader>bd` | Close current buffer |
+| `C-w s` / `C-w v` | Split the nvim window horizontally / vertically |
 
-### Editing / LSP
+### Code / LSP
 
 | Key | Does |
 | --- | --- |
