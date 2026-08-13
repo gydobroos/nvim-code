@@ -253,6 +253,43 @@ together.
 | `Space` `bd` | Close current buffer |
 | `Ctrl+w` `s` / `Ctrl+w` `v` | Split the nvim window horizontally / vertically |
 
+### The file explorer
+
+`Space` `e` toggles it. It's a picker rather than a buffer, so `Ctrl+h` / `Ctrl+l`
+move in and out of it as usual, and it can do full file management — you rarely
+need to drop to a shell to move something.
+
+| Key | Does |
+| --- | --- |
+| `l` / `h` | Open the file, or expand the directory / collapse it |
+| `Tab` | Select the item under the cursor — press it again on more items to select several |
+| `a` | Add a file — end the name with `/` to make a directory instead |
+| `r` | Rename |
+| `d` | Delete |
+| `c` | Copy the selection into the directory at the cursor |
+| `m` | Move the selection into the directory at the cursor |
+| `y` / `p` | Yank the paths to a register / paste those files in |
+| `H` / `I` | Toggle hidden (dotfiles) / gitignored files |
+| `Space` `/` | Grep inside the directory at the cursor |
+
+**Cut and paste is `Tab` then `m`.** Select the files, move the cursor to the
+destination directory, press `m`, confirm the prompt. `c` is the identical
+gesture for copy. The destination is always the directory the cursor sits on —
+if the cursor is on a *file*, it's that file's directory.
+
+With nothing selected those two keys fall back to single-item behaviour: `m`
+renames, and `c` asks for a path to copy to — handy for duplicating a file next
+to itself.
+
+`y` and `p` are the version that crosses windows. `y` writes the paths into the
+`+` register, so you can `p` them into another directory, another nvim, or paste
+them as plain text anywhere else.
+
+Hidden and gitignored files (`.env`, `.github/`) are shown by default — that's
+the `hidden` / `ignored` pair in `nvim/lua/plugins/snacks.lua`. Toggle them off
+with `H` / `I` when a `node_modules` drowns out the tree. `.git/` stays hidden
+either way.
+
 ### Code / LSP
 
 | Key | Does |
