@@ -8,16 +8,23 @@
 # Layout, one tmux window called "code":
 #
 #   ┌───────────────────────────┬────────────────────┐
-#   │  nvim                     │  claude            │
-#   │  ├─ explorer (<leader>e)  │                    │
+#   │  nvim                     │  agent             │
+#   │  ├─ explorer (<leader>e)  │  claude or codex   │
 #   │  └─ editor                │                    │
 #   └───────────────────────────┴────────────────────┘
 #
 # C-h / C-l cross the border between them without a prefix key.
 #
+# Two agents share that one slot. Both start here and both keep running; the
+# benched one waits in a background window and Alt+a trades places with it.
+# See `agent --help`. Set DEV_AGENTS to change or shorten the pair:
+#
+#   DEV_AGENTS="claude codex"   the default
+#   DEV_AGENTS="claude"         one agent, no bench window, Alt+a does nothing
+#
 # The session is named after the directory, so running `dev` again in the same
-# project re-attaches to the session you already had — including whatever
-# claude was in the middle of. On a server you can disconnect your SSH session
+# project re-attaches to the session you already had — including whatever the
+# agents were in the middle of. On a server you can disconnect your SSH session
 # entirely and everything keeps running.
 
 set -euo pipefail
@@ -25,8 +32,16 @@ set -euo pipefail
 # Percentage of the window width given to the editor pane.
 EDITOR_WIDTH="${DEV_EDITOR_WIDTH:-62}"
 
+# The agents that take turns in the right-hand slot. The first one starts
+# on screen, the second starts benched.
+read -r -a AGENTS <<< "${DEV_AGENTS:-claude codex}"
+
+# Window index for the benched agent — out of the way of code (1) and shell
+# (2), but still reachable with Alt+9 if you want to watch it work.
+BENCH_INDEX=9
+
 usage() {
-  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
@@ -47,29 +62,51 @@ fi
 # tmux treats "." and ":" specially in session names.
 session="$(basename "$target" | tr '.:' '__')"
 
-# The agent pane runs claude if it's installed, and falls back to a shell if it
-# isn't. Either way we `exec $SHELL` afterwards so that quitting claude leaves
-# you with a usable pane instead of collapsing the layout.
-if command -v claude >/dev/null 2>&1; then
-  agent_cmd="claude; exec ${SHELL:-/bin/bash}"
-else
-  agent_cmd="echo 'claude not found on PATH'; exec ${SHELL:-/bin/bash}"
-fi
+# Run an agent if it's installed, and print a note instead if it isn't. Either
+# way `exec $SHELL` afterwards, so quitting the agent leaves you with a usable
+# pane instead of collapsing the layout.
+agent_cmd() {
+  local a="$1"
+  if command -v "$a" >/dev/null 2>&1; then
+    printf '%s; exec %s' "$a" "${SHELL:-/bin/bash}"
+  else
+    printf "echo '%s not found on PATH'; exec %s" "$a" "${SHELL:-/bin/bash}"
+  fi
+}
 
 agent_width="$((100 - EDITOR_WIDTH))"
 
 if ! tmux has-session -t="$session" 2>/dev/null; then
+  live="${AGENTS[0]}"
+  bench="${AGENTS[1]:-}"
+
   # Window 1: editor + agent, side by side.
   tmux new-session -d -s "$session" -n code -c "$target" "nvim; exec ${SHELL:-/bin/bash}"
 
   # Percentage sizing moved from `-p N` to `-l N%` in modern tmux; `-p` still
   # works but is deprecated. Try the current spelling, fall back to the old one
   # so this also works on the older tmux you'll meet on long-lived servers.
-  tmux split-window -h -t "$session:code" -c "$target" -l "${agent_width}%" "$agent_cmd" 2>/dev/null \
-    || tmux split-window -h -t "$session:code" -c "$target" -p "$agent_width" "$agent_cmd"
+  # -P -F reports the new pane's id, which is stabler than counting indexes.
+  live_pane="$(tmux split-window -h -t "$session:code" -c "$target" -l "${agent_width}%" \
+                 -P -F '#{pane_id}' "$(agent_cmd "$live")" 2>/dev/null \
+             || tmux split-window -h -t "$session:code" -c "$target" -p "$agent_width" \
+                 -P -F '#{pane_id}' "$(agent_cmd "$live")")"
+
+  # This option is how `agent` recognises a pane later. It travels with the
+  # pane when the two agents swap places, so it keeps naming the right one.
+  tmux set-option -p -t "$live_pane" @agent "$live"
+  tmux set-option -t "$session" @live_agent "$live"
 
   # Window 2: a plain shell for git, tests, whatever.
-  tmux new-window -t "$session" -n shell -c "$target"
+  tmux new-window -d -t "$session:2" -n shell -c "$target"
+
+  # Window 9: the benched agent, named after itself so the status bar always
+  # tells you who is waiting in the wings.
+  if [[ -n "$bench" ]]; then
+    bench_pane="$(tmux new-window -d -t "$session:$BENCH_INDEX" -n "$bench" -c "$target" \
+                    -P -F '#{pane_id}' "$(agent_cmd "$bench")")"
+    tmux set-option -p -t "$bench_pane" @agent "$bench"
+  fi
 
   # Start focused on the editor.
   tmux select-window -t "$session:code"

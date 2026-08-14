@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# agent — the bridge between the editor and whichever coding agent is on screen.
+#
+#   agent swap              put the benched agent on screen, bench the current one
+#   agent send [flags]      paste stdin into the live agent's prompt
+#   agent focus             jump to the live agent pane
+#   agent handoff           ask the live agent to write a handoff note
+#   agent which             print "<live> <benched>"
+#
+# Flags for `send`:
+#   --submit    press Enter afterwards (default: leave it in the prompt so you
+#               can add your question first)
+#   --stay      don't move the cursor to the agent pane
+#
+# How the two agents coexist
+# --------------------------
+# Splitting the right-hand column in two would give each agent a pane too
+# narrow to read. Instead both agents run all the time and take turns in the
+# one slot: the benched one sits in a background window, and `agent swap` calls
+# tmux's swap-pane to exchange them. Neither process restarts, so both keep
+# their full conversation and scrollback — you are only choosing which one is
+# visible.
+#
+# Panes are found by a tmux pane option (@agent), set by `dev` when it builds
+# the session. The option travels with the pane through a swap, so it keeps
+# identifying the same agent no matter which window it currently lives in.
+
+set -euo pipefail
+
+CODE_WINDOW="${DEV_CODE_WINDOW:-code}"
+BUFFER="dev-agent-send"
+
+die() {
+  echo "agent: $*" >&2
+  [[ -n "${TMUX:-}" ]] && tmux display-message "agent: $*" || true
+  exit 1
+}
+
+[[ -n "${TMUX:-}" ]] || die "not inside tmux — start the workspace with \`dev\`"
+
+# The session we belong to. Prefer the pane we were invoked from (a tmux key
+# binding or an nvim job), and fall back to whatever the client has attached.
+session() {
+  local s=""
+  if [[ -n "${TMUX_PANE:-}" ]]; then
+    s="$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}' 2>/dev/null || true)"
+  fi
+  [[ -n "$s" ]] || s="$(tmux display-message -p '#{session_name}')"
+  printf '%s' "$s"
+}
+SESSION="$(session)"
+
+# pane_id|window_name|agent_name, one line per pane that is running an agent.
+agent_panes() {
+  tmux list-panes -s -t "$SESSION" -F '#{pane_id}|#{window_name}|#{@agent}' \
+    | awk -F'|' '$3 != ""'
+}
+
+live_pane()  { agent_panes | awk -F'|' -v w="$CODE_WINDOW" '$2 == w {print $1; exit}'; }
+bench_pane() { agent_panes | awk -F'|' -v w="$CODE_WINDOW" '$2 != w {print $1; exit}'; }
+
+pane_agent() { tmux display-message -p -t "$1" '#{@agent}'; }
+
+require_live() {
+  local p
+  p="$(live_pane)"
+  [[ -n "$p" ]] || die "no agent pane in window '$CODE_WINDOW' — is this a \`dev\` session?"
+  printf '%s' "$p"
+}
+
+# The project root, used for the handoff note. Taken from the agent's own
+# working directory so it matches the paths the agent itself sees.
+project_dir() {
+  local cwd
+  cwd="$(tmux display-message -p -t "$1" '#{pane_current_path}')"
+  git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$cwd"
+}
+
+focus() {
+  tmux select-window -t "$SESSION:$CODE_WINDOW"
+  tmux select-pane -t "$1"
+}
+
+# Paste text into a pane without typing it key by key. `-p` adds bracketed
+# paste markers only when the receiving application asked for them, so this is
+# equally safe for a TUI agent and for a plain shell. Multi-line text arrives
+# as one paste rather than as a series of submitted lines.
+paste_into() {
+  local pane="$1" submit="$2"
+  tmux load-buffer -b "$BUFFER" -
+  tmux paste-buffer -b "$BUFFER" -d -p -t "$pane"
+  if [[ "$submit" == 1 ]]; then
+    sleep 0.2 # let the agent finish absorbing the paste before it sees Enter
+    tmux send-keys -t "$pane" Enter
+  fi
+}
+
+HANDOFF_PROMPT='Write a handoff note to .dev/handoff.md, overwriting whatever is there. Cover: the goal we are working toward, what is already done, what is left, the decisions we made and the reasoning behind them, and anything that surprised you — failing tests, awkward APIs, dead ends already ruled out. Write it for an agent with no memory of this conversation: concrete file paths and specifics, not vague summaries. Keep it under 60 lines.'
+RESUME_PROMPT='Read .dev/handoff.md — a handoff note written by the other agent working in this repo — and pick up where it leaves off. '
+
+cmd_swap() {
+  local live bench newlive newbench dir
+  live="$(require_live)"
+  bench="$(bench_pane)"
+  [[ -n "$bench" ]] || die "no benched agent in this session"
+
+  newlive="$(pane_agent "$bench")"
+  newbench="$(pane_agent "$live")"
+
+  # -d keeps the currently active pane active during the swap; we choose the
+  # focus ourselves afterwards. Pane ids follow their panes, so $bench is now
+  # the one sitting in the code window.
+  tmux swap-pane -d -s "$bench" -t "$live"
+
+  tmux rename-window -t "$live" "$newbench"
+  tmux set-option -t "$SESSION" @live_agent "$newlive"
+  focus "$bench"
+
+  # A handoff arms this flag; deliver the other half of it on the way in.
+  dir="$(project_dir "$bench")"
+  if [[ -f "$dir/.dev/.handoff-armed" ]]; then
+    rm -f "$dir/.dev/.handoff-armed"
+    printf '%s' "$RESUME_PROMPT" | paste_into "$bench" 0
+    tmux display-message "handoff delivered to $newlive"
+  fi
+}
+
+cmd_send() {
+  local submit=0 stay=0 pane
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --submit) submit=1 ;;
+      --stay)   stay=1 ;;
+      *)        die "send: unknown flag $1" ;;
+    esac
+    shift
+  done
+  pane="$(require_live)"
+  paste_into "$pane" "$submit"
+  [[ "$stay" == 1 ]] || focus "$pane"
+}
+
+cmd_handoff() {
+  local pane dir
+  pane="$(require_live)"
+  dir="$(project_dir "$pane")"
+  mkdir -p "$dir/.dev"
+
+  # Keep the scratch directory out of git without touching a tracked
+  # .gitignore that belongs to the project rather than to this workspace.
+  local exclude="$dir/.git/info/exclude"
+  if [[ -d "$dir/.git" ]] && ! grep -qxF '.dev/' "$exclude" 2>/dev/null; then
+    mkdir -p "$dir/.git/info"
+    printf '.dev/\n' >> "$exclude"
+  fi
+
+  touch "$dir/.dev/.handoff-armed"
+  printf '%s' "$HANDOFF_PROMPT" | paste_into "$pane" 1
+  focus "$pane"
+  tmux display-message "writing handoff — press Alt+a once it is done"
+}
+
+cmd_which() {
+  local live bench
+  live="$(live_pane)"
+  bench="$(bench_pane)"
+  printf '%s %s\n' \
+    "${live:+$(pane_agent "$live")}" \
+    "${bench:+$(pane_agent "$bench")}"
+}
+
+case "${1:-}" in
+  swap)    shift; cmd_swap "$@" ;;
+  send)    shift; cmd_send "$@" ;;
+  focus)   shift; focus "$(require_live)" ;;
+  handoff) shift; cmd_handoff "$@" ;;
+  which)   shift; cmd_which "$@" ;;
+  -h|--help|"")
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *) die "unknown command '$1' — try \`agent --help\`" ;;
+esac

@@ -1,15 +1,16 @@
 # nvim-code
 
-A keyboard-driven agentic workspace: Neovim + tmux + Claude Code, set up
+A keyboard-driven agentic workspace: Neovim + tmux + a coding agent, set up
 identically on every machine by one script.
 
 ```
 ┌───────────────────────────┬────────────────────┐
-│  nvim                     │  claude            │
-│  ├─ explorer (Space e)    │                    │
-│  └─ editor                │                    │
+│  nvim                     │  claude ⇄ codex    │
+│  ├─ explorer (Space e)    │  one slot,         │
+│  └─ editor                │  both running      │
 └───────────────────────────┴────────────────────┘
    tmux window "code" — Ctrl+h / Ctrl+l crosses the border
+                        Alt+a trades the agents
 ```
 
 ---
@@ -74,9 +75,12 @@ tmux session  "myproject"            one per project, survives disconnect
 │   │   ├── split: explorer      │   ← Ctrl+h/j/k/l moves anywhere
 │   │   └── split: editor        │      inside this whole box,
 │   │                            │      including across the pane
-│   └── pane: claude  ───────────┘      border into claude
+│   └── pane: claude  ───────────┘      border into the agent
 │
-└── window "shell"                   ← Alt+2
+├── window "shell"                   ← Alt+2
+│
+└── window "codex"                   ← the benched agent, Alt+a to
+                                       bring it on screen
 ```
 
 **Two keys do almost everything:**
@@ -122,9 +126,114 @@ prefix first, nvim commands don't.
 | Close an nvim split | `:q` | nvim |
 | Add a new tmux window | `Ctrl+Space` then `c` | tmux |
 
-`Ctrl+Space` then `z` is the one to remember. When Claude is writing a long
+`Ctrl+Space` then `z` is the one to remember. When the agent is writing a long
 answer, zoom its pane to full screen, read, then `z` again to snap back to the
 split — no resizing, nothing lost.
+
+---
+
+## Two agents, one slot
+
+`dev` starts **both** Claude Code and Codex, and keeps both running for as long
+as the session lives. Only one is ever on screen: the other waits in window 9,
+named after itself so the status bar always tells you who is on the bench.
+
+```
+1:code  2:shell  9:codex                        claude  13:16
+   └── nvim │ claude                                └── the live one
+                    Alt+a
+1:code  2:shell  9:claude                        codex   13:16
+   └── nvim │ codex
+```
+
+**`Alt+a` trades their places.** Under the hood that's tmux's `swap-pane`, not
+a restart — neither process is signalled, so both keep their entire
+conversation, their scrollback, and whatever they were halfway through. Ask
+Claude to plan, `Alt+a`, have Codex implement, `Alt+a`, come back to Claude
+with the plan still on its screen.
+
+Splitting the column in two would have been the obvious alternative, and it's
+worse: two panes of thirty columns each are too narrow to read a diff in. One
+full-height slot with a toggle beats two cramped ones.
+
+Only want one agent? `DEV_AGENTS="claude" dev` — no bench window is created and
+`Alt+a` does nothing.
+
+Neither agent is installed by `install.sh` — they authenticate per machine and
+release far faster than anything else here, so pinning them would age badly. A
+missing one leaves a pane saying so instead of breaking the layout. Codex is
+`npm i -g @openai/codex`.
+
+### Handing work over
+
+The two agents can't see each other's conversation, so the handoff is a file
+they both read.
+
+`Ctrl+Space` then `a` asks the live agent to write `.dev/handoff.md`: the goal,
+what's done, what's left, decisions and their reasoning, dead ends already
+ruled out. It's written for a reader with no memory of the conversation, so
+concrete paths rather than "the changes we discussed".
+
+That also arms the other half. The **next** `Alt+a` drops "read
+`.dev/handoff.md` and pick up where it leaves off" into the incoming agent's
+prompt — waiting, not submitted, so you can add a steer before you press
+Enter. It fires once and then disarms; plain swaps stay silent.
+
+`.dev/` is added to `.git/info/exclude` on first use, so the notes stay out of
+git without touching a `.gitignore` that belongs to the project rather than to
+your workspace.
+
+### One set of project rules
+
+Claude Code reads `CLAUDE.md`; Codex reads `AGENTS.md`. Keeping two files in
+sync by hand is how they drift. Put the real content in `AGENTS.md` and make
+`CLAUDE.md` a single line:
+
+```
+@AGENTS.md
+```
+
+Claude Code follows that import, so both agents work from the same rules and
+there is only ever one file to edit.
+
+---
+
+## Sending the agent what you're looking at
+
+Describing a file out loud — "the telemetry index, the export block near the
+top" — is slower than pointing at it, and the agent still has to go find it.
+These keys point at it.
+
+| Key | Sends |
+| --- | --- |
+| `Space` `af` | `@packages/telemetry/src/index.ts` — the current file |
+| `Space` `al` | the current file + the cursor line |
+| `Space` `al` *(in visual mode)* | the current file + the selected range, `L12-40` |
+| `Space` `ay` *(in visual mode)* | the selected code itself, fenced and labelled |
+| `Space` `ab` | every file you have open |
+| `Space` `ad` | every file changed since HEAD, new files included |
+
+And the three that move you rather than text:
+
+| Key | Does |
+| --- | --- |
+| `Space` `aa` | Jump to the agent pane |
+| `Space` `as` | Swap the agents — same as `Alt+a` |
+| `Space` `ah` | Hand off — same as `Ctrl+Space` `a` |
+
+**Nothing is ever submitted for you.** The text lands in the agent's prompt box
+and stops there, so you type the actual question after it and press Enter
+yourself. Select three functions, `Space` `al`, type "why does this leak?",
+Enter.
+
+`ay` is the one to reach for when the code matters more than its address —
+a snippet you're about to rewrite past recognition, or something in a scratch
+buffer that has no path worth sending.
+
+Because it works by pasting into the pane rather than by talking to any
+particular agent's API, all of it behaves identically whichever agent is on
+screen — including the next one you decide to try. `bin/agent` is the whole
+bridge, and `agent --help` documents it.
 
 ---
 
@@ -290,6 +399,19 @@ the `hidden` / `ignored` pair in `nvim/lua/plugins/snacks.lua`. Toggle them off
 with `H` / `I` when a `node_modules` drowns out the tree. `.git/` stays hidden
 either way.
 
+### Agents
+
+See [Two agents, one slot](#two-agents-one-slot) and [Sending the agent what
+you're looking at](#sending-the-agent-what-youre-looking-at).
+
+| Key | Does |
+| --- | --- |
+| `Alt+a` | Swap the live and benched agent |
+| `Ctrl+Space` `a` | Write a handoff note, and arm the next swap to deliver it |
+| `Space` `af` / `al` / `ay` | Send the file / the line or selection / the selected code |
+| `Space` `ab` / `ad` | Send all open files / all files changed since HEAD |
+| `Space` `aa` | Jump to the agent pane |
+
 ### Code / LSP
 
 | Key | Does |
@@ -317,6 +439,7 @@ either way.
 
 | Key | Does |
 | --- | --- |
+| `a` | Ask the live agent for a handoff note |
 | `z` | Zoom the current pane fullscreen — toggle |
 | `\|` / `-` | Split vertical / horizontal |
 | `c` | New window |
@@ -340,10 +463,15 @@ nvim/               -> symlinked to ~/.config/nvim
   init.lua
   lazy-lock.json    exact plugin commits — this is what makes machines match
   lua/config/       options, keymaps, autocmds, lazy bootstrap
+    agent.lua       the editor half of the agent bridge
   lua/plugins/      your plugin overrides
 tmux/tmux.conf      -> symlinked to ~/.tmux.conf
 bin/dev             -> symlinked to ~/.local/bin/dev
+bin/agent           -> symlinked to ~/.local/bin/agent
 ```
+
+Everything in `bin/` is symlinked, so dropping a new script in there is all it
+takes to have it on PATH on every machine.
 
 Configs are **symlinked**, not copied. Editing `~/.config/nvim/...` edits this
 repo directly, so a tweak you make on any machine is immediately a diff you
